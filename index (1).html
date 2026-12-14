@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Шахматный клуб</title>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&family=Unbounded:wght@500;800&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:light;--bg:#e8ebf7;--card:#fff;--ink:#1a2050;--mute:#69709a;--hall:#2b3579;--sq1:#f1e4bd;--sq2:#a8763f;--gold:#e8b445;--win:#178a58;--loss:#c93d45}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1330;--card:#1b2147;--ink:#f3efe0;--mute:#9ba1c9;--hall:#232b68;--sq1:#d9c795;--sq2:#7d5530;--win:#5fd39a;--loss:#ff7f78}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px 'Golos Text',system-ui,sans-serif;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.wrap{max-width:520px;margin:auto}
+header{background:radial-gradient(120% 80% at 50% 45%,#4a57b0,var(--hall) 70%);color:#f8f4e6;text-align:center;padding:calc(16px + env(safe-area-inset-top)) 16px 44px;border-radius:0 0 32px 32px;overflow:hidden}
+#title{font-weight:600}
+.stage{position:relative;height:178px}
+.board{position:absolute;left:50%;bottom:8px;width:230px;height:230px;margin-left:-115px;transform-origin:bottom;transform:perspective(520px) rotateX(64deg);background:repeating-conic-gradient(var(--sq2) 0 25%,var(--sq1) 0 50%) 0 0/57.5px 57.5px;border:7px solid #4d2f1c;box-shadow:0 30px 40px #0008}
+#piece{position:absolute;left:0;right:0;bottom:30px;font:128px/1 serif;color:#fff8e4;text-shadow:0 2px 0 #cbb47c,0 5px 0 #8d7445,0 16px 14px #0009;animation:drop .6s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes drop{from{transform:translateY(-70px);opacity:0}}
+#rating{font:800 60px/1.15 Unbounded,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#next{opacity:.85;font-size:13px}
+.bar{height:8px;border-radius:8px;background:#0005;margin:10px auto 6px;max-width:260px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width 1s}
+main{padding:0 14px}
+.card{background:var(--card);border-radius:18px;box-shadow:0 6px 18px #1018401f}
+.score{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;padding:12px 4px;margin-top:-26px;position:relative}
+.score b{display:block;font:500 20px Unbounded,system-ui,sans-serif}
+.score span,.mute{color:var(--mute);font-size:12px}
+#chart{margin-top:12px;padding:14px}
+svg{display:block;width:100%;height:70px;overflow:visible}
+nav{display:flex;gap:4px;margin:18px 0 12px;padding:4px}
+nav button{flex:1;border:0;border-radius:14px;padding:11px;background:none;color:var(--mute);font:600 15px 'Golos Text',system-ui,sans-serif}
+nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.podium{display:flex;align-items:flex-end;gap:8px;margin-bottom:10px;text-align:center}
+.podium div{flex:1;min-width:0;padding:10px 6px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.podium .p1{height:138px;order:2;background:var(--gold);color:#2a1d02}.podium .p2{height:114px;order:1}.podium .p3{height:100px;order:3}
+.podium strong{font:800 24px Unbounded,system-ui,sans-serif}
+.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ul{list-style:none;padding:0 14px}
+ul:empty{display:none}
+li{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #8886}
+li:last-child{border:0}
+li span:nth-child(2){flex:1}
+.win{color:var(--win);font-weight:600}.loss{color:var(--loss);font-weight:600}
+.me{color:var(--win);font-weight:600}
+.play{display:block;width:100%;margin-top:12px;padding:15px;border:0;border-radius:16px;background:var(--gold);color:#2a1d02;font:600 16px 'Golos Text',system-ui,sans-serif}
+.empty{padding:22px;text-align:center;color:var(--mute)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div id="title">Расставляю фигуры…</div>
+  <div class="stage"><div class="board"></div><div id="piece">♟&#xFE0E;</div></div>
+  <div id="rating">····</div>
+  <div class="bar" id="bar" hidden><i></i></div>
+  <div id="next"></div>
+</header>
+<main class="wrap">
+  <div class="card score" id="score" hidden></div>
+  <div id="active"></div>
+  <div class="card" id="chart" hidden></div>
+  <nav class="card" role="tablist">
+    <button role="tab" data-tab="top" aria-selected="true">Топ клуба</button>
+    <button role="tab" data-tab="history" aria-selected="false">Мои партии</button>
+  </nav>
+  <section id="top"><div class="podium" id="podium"></div><ul class="card" id="rest"></ul></section>
+  <section id="history" hidden></section>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+const $ = id => document.getElementById(id);
+const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), {textContent: text, className: cls});
+const open = url => tg?.openLink ? tg.openLink(url) : window.open(url);
+const RANKS = [[0,'♟','Пешка'],[1150,'♞','Конь'],[1250,'♝','Слон'],[1350,'♜','Ладья'],[1450,'♛','Ферзь'],[1600,'♚','Король']];
+
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-tab]').forEach(x => {
+    x.setAttribute('aria-selected', x === b);
+    $(x.dataset.tab).hidden = x !== b;
+  });
+  tg?.HapticFeedback?.selectionChanged();
+});
+
+function row(list, cells, url) {
+  const li = el('li');
+  li.append(...cells.map(([t, c]) => el('span', t, c)));
+  if (url) li.onclick = () => open(url);
+  list.append(li);
+}
+
+function hero(me, history) {
+  const r = Math.round(me.rating);
+  let i = RANKS.findLastIndex(x => r >= x[0]);
+  i = Math.max(i, 0);
+  const [from, icon, name] = RANKS[i], next = RANKS[i + 1];
+  $('piece').textContent = icon + '\uFE0E';
+  $('title').textContent = `${me.name}, ты ${name.toLowerCase()}`;
+  $('rating').textContent = r;
+  $('next').textContent = next ? `Ещё ${next[0] - r} до звания «${next[2]}»` : 'Выше только Карлсен';
+  $('bar').hidden = !next;
+  const base = i ? from : 1000;
+  if (next) setTimeout(() => $('bar').firstChild.style.width = Math.max(4, (r - base) / (next[0] - base) * 100) + '%', 50);
+  const games = me.wins + me.losses + me.draws;
+  $('score').replaceChildren(...[[games ? me.place : '—','место'],[me.wins,'побед'],[me.losses,'сливов'],[me.draws,'ничьих']].map(([v, t]) => {
+    const d = el('div'); d.append(el('b', v), el('span', t)); return d;
+  }));
+  $('score').hidden = false;
+  if (history.length < 2) return;
+  const points = [r];
+  history.forEach(g => points.unshift(points[0] - g.delta));
+  const min = Math.min(...points), span = Math.max(...points) - min || 1;
+  const xy = points.map((p, n) => `${n / (points.length - 1) * 300},${65 - (p - min) / span * 60}`).join(' ');
+  $('chart').innerHTML = `<div class="mute">Рейтинг за последние партии</div><svg viewBox="0 0 300 70" preserveAspectRatio="none"><polyline points="${xy}" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  $('chart').hidden = false;
+}
+
+function render(d) {
+  const me = d.me;
+  ['podium','rest','history','active'].forEach(id => $(id).replaceChildren());
+  if (me) hero(me, d.history);
+  else { $('title').textContent = 'Открой из бота, чтобы увидеть свой рейтинг'; $('rating').textContent = ''; }
+  const mine = p => me && p.name === me.name && p.rating === Math.round(me.rating);
+  d.top.slice(0, 3).forEach((p, i) => {
+    const box = el('div', '', `card p${i + 1}`);
+    box.append(el('strong', i + 1), el('span', p.name, 'cut'), el('b', p.rating));
+    $('podium').append(box);
+  });
+  d.top.slice(3).forEach((p, i) => row($('rest'), [[i + 4, 'mute'], [p.name, mine(p) ? 'cut me' : 'cut'], [p.rating]]));
+  if (!d.top.length) $('podium').append(el('div', 'Трон пустой. Сыграй первым и займи.', 'card empty'));
+  if (d.history.length) {
+    const ul = el('ul', '', 'card');
+    d.history.forEach(g => row(ul, [[{win:'Победа',loss:'Слив',draw:'Ничья'}[g.result], g.result], [g.foe, 'cut'], [(g.delta > 0 ? '+' : '') + g.delta, g.result]], g.url));
+    $('history').append(ul);
+  } else $('history').append(el('div', 'Ни одной партии. Найди жертву в боте.', 'card empty'));
+  if (d.active) {
+    const b = el('button', 'Вернуться в партию', 'play');
+    b.onclick = () => open(d.active);
+    $('active').append(b);
+  }
+}
+
+async function load() {
+  try {
+    const res = await fetch('api/stats', {headers: {'X-Init-Data': tg?.initData || ''}});
+    if (!res.ok) throw 0;
+    render(await res.json());
+  } catch { $('title').textContent = 'Не загрузилось. Закрой и открой ещё раз.'; }
+}
+load();
+document.addEventListener('visibilitychange', () => document.hidden || load());
+</script>
+</body>
+</html>
